@@ -2,6 +2,7 @@
 #define MQTTNOTREQUIRED
 #include <WebSocketsClient.h>
 #include <SocketIOclient.h>
+#include "ArduinoJson.h"
 
 SocketIOclient webSocketIo;
 //#endif
@@ -9,6 +10,36 @@ String path;
 //#ifdef WEBSOCKETIO
 void socketIOEvent(socketIOmessageType_t type, uint8_t * payload, size_t length);
 //#endif
+#define PCF8574_LOW_MEMORY
+#include <Wire.h> 
+#include "PCF8574.h"
+PCF8574 pcf8574(0x27);
+
+String socket_payload="";
+bool sock_event = 0;
+int door_st = 0;
+int room_status[100]={0};//50
+int room_num[100]={0};//50
+bool door_state[10]={0};
+bool hooter_on=0;
+unsigned long hooter_start=0;
+
+
+
+#define Sdebug
+
+#ifdef Sdebug
+#define Ser Serial
+#define Ser_println Ser.println
+#define Ser_print Ser.print
+#define Ser_printf Ser.printf
+#else
+#define Ser_println // 
+#define Ser_println(a) debugdata(String(a).c_str())
+#define Ser_print //
+#define Ser_printf //
+#endif
+
 
 
 
@@ -40,7 +71,7 @@ struct myconfig
   char myServer[20];
   int myPort;
   char myDeviceIdentification;
- // uint32_t doorIndicatorId;
+  uint32_t doorIndicatorId;
   int asccode;
   int machineid;
    boolean socketio;
@@ -57,6 +88,193 @@ byte soc_connected=0;
 #include <ESP8266HTTPClient.h>
 #include <ESP8266httpUpdate.h>
 int binupdate=0;
+
+void pcf_out(bool on,int room){
+  if(on){
+     Ser_println("----------------hooter on--------------------");
+     pcf8574.digitalWrite(room-1,HIGH);
+     hooter_start = millis();
+  }
+  else{
+    Ser_println("----------------hooter on--------------------");
+     pcf8574.digitalWrite(room-1,LOW);
+     hooter_start = millis();
+  }
+}
+
+void sock_check(){
+  if(socket_payload.indexOf("update_status_ack")>-1){   //<------ temp if want to check data then deserialize
+    //webSocket.broadcastTXT(socket_payload);
+    //Ser_println("deatch");
+    /*
+    if(door_f == 1) {
+       Ser_println(".attach(0.30, flip);");
+       flipper.attach(0.30, flip);//300 mili sec
+    }*/
+    
+    
+  }
+  else if(socket_payload.indexOf("rm_status_update")>-1){
+    Ser_println("in rm_status_update "+String(ID));
+    DynamicJsonDocument doc(1024);
+    DeserializationError error = deserializeJson(doc, socket_payload);
+    if(error) {
+        Ser_print(F("deserializeJson() failed: "));
+        Ser_println(error.c_str());
+        return;
+    }
+    
+    String eventName = doc[0];
+    
+    int id_ = doc[1]["room_group_id"].as<float>();
+    
+    if(id_ == myConfig.doorIndicatorId){
+      int room_ = doc[1]["id"];
+      int status_ = doc[1]["status"];
+      if(status_ == 2) status_ = 1;
+      else if(status_ == 1) status_ = 2;
+      Ser_println("room "+String(room_)+" status: "+String(status_));
+      debugdata("led logic 2");
+      //led_logic(room_,status_);      
+    }
+    else if(webSocket.connectedClients()>0) {
+      webSocket.broadcastTXT(socket_payload.c_str());
+    }
+  }
+  else if(socket_payload.indexOf("door_room_list")>-1){
+    Ser_println("in door_room_list "+String(ID));
+    DynamicJsonDocument doc(1024);
+    DeserializationError error = deserializeJson(doc, socket_payload);
+    if(error) {
+        Ser_print(F("deserializeJson() failed: "));
+        Ser_println(error.c_str());
+        return;
+    }
+    
+    String eventName = doc[0];
+    
+    int id_ = doc[1]["id"].as<int>();
+    Ser_println("ID :"+String(id_));
+    if(id_ == myConfig.doorIndicatorId){
+      int sz = doc[1]["rooms"].size();
+      Ser_println("number of rooms:"+String(sz));
+
+      for(int q=0;q<sz;q++){
+        room_num[q] = doc[1]["rooms"][q]["id"].as<int>();
+        room_status[q] = doc[1]["rooms"][q]["status"].as<int>();
+        if(room_status[q] == 2) room_status[q] = 1;
+        else if(room_status[q] == 1) room_status[q] = 2;
+        Ser_println("room "+String(room_num[q])+" status: "+String(room_status[q]));
+      }
+      debugdata("led logic 3");
+//      led_logic();
+    }
+    else if(webSocket.connectedClients()>0) {
+      webSocket.broadcastTXT(socket_payload.c_str());
+    }
+  }
+}
+#ifdef WEBSOCKETIO
+void socketIOEvent(socketIOmessageType_t type, uint8_t * payload, size_t length) {
+    switch(type) {
+        case sIOtype_DISCONNECT:
+             
+            if (socketconnectedio==0){wsc_co = "Disconnect"; return;}
+            socketconnectedio=0;
+            soc_connected = 0;
+            #ifndef RS485
+            attach_flip(0.4);
+            #endif
+            lst_con = millis();
+            Ser_printf("[IOc] Disconnected!\n");
+            //sendToAll("Disconnected",0);
+            break;
+        case sIOtype_CONNECT:
+            socketconnectedio=1;
+            lst_con = millis();
+            wsc_co = " Connected ";
+            Ser_printf("[IOc] Connected to url: %s\n", payload);
+            sendToAll("DEVICECONNECTED",2);
+            rebootTime=30000;
+            // join default namespace (no auto join in Socket.IO V3)
+            webSocketIo.send(sIOtype_CONNECT, "/");
+            soc_connected=2;
+            disp_f=1;
+            
+            break;
+        case sIOtype_EVENT:
+        {
+          char * sptr = NULL;
+          //int id = strtol((char *)payload, &sptr, 10);
+          
+          Ser_printf("[IOc] get event: %s\n", payload);
+          
+          if(length >10){
+            sock_event = 1;
+            socket_payload = String((char *)payload);
+          }
+          else if(socket_payload == "3"){
+            Ser_println("Pong");
+            ping_cnt = 0;
+          }
+          /*
+            char * sptr = NULL;
+            int id = strtol((char *)payload, &sptr, 10);
+            Ser_printf("[IOc] get event: %s id: %d\n", payload, id);
+            if(id) {
+                payload = (uint8_t *)sptr;
+            }
+            DynamicJsonDocument doc(1024);
+            DeserializationError error = deserializeJson(doc, payload, length);
+            if(error) {
+                Ser_print(F("deserializeJson() failed: "));
+                Ser_println(error.c_str());
+                return;
+            }
+            
+            String eventName = doc[0];
+            Ser_printf("[IOc] event name: %s\n", eventName.c_str());
+
+            // Message Includes a ID for a ACK (callback)
+            if(id) {
+                // creat JSON message for Socket.IO (ack)
+                DynamicJsonDocument docOut(1024);
+                JsonArray array = docOut.to<JsonArray>();
+                
+                // add payload (parameters) for the ack (callback function)
+                JsonObject param1 = array.createNestedObject();
+                param1["now"] = millis();
+
+                // JSON to String (serializion)
+                String output;
+                output += id;
+                serializeJson(docOut, output);
+
+                // Send event        
+                webSocketIo.send(sIOtype_ACK, output);
+            }
+            */
+        }
+            break;
+        case sIOtype_ACK:
+            Ser_printf("[IOc] get ack: %u\n", length);
+            hexdump(payload, length);
+            break;
+        case sIOtype_ERROR:
+            Ser_printf("[IOc] get error: %u\n", length);
+            hexdump(payload, length);
+            break;
+        case sIOtype_BINARY_EVENT:
+            Ser_printf("[IOc] get binary: %u\n", length);
+            hexdump(payload, length);
+            break;
+        case sIOtype_BINARY_ACK:
+            Ser_printf("[IOc] get binary ack: %u\n", length);
+            hexdump(payload, length);
+            break;
+    }
+}
+#endif
 
 
 String tdinput1(String name, String value)
@@ -95,14 +313,21 @@ void processdata(String temp_s)
       int state = String(temp_s.charAt(in1+1)).toInt();
       String out1="Info: Room "+String(room)+" State "+String(state)+" "+temp_s+" ";
       debugdata(out1.c_str());
-      if (room==myConfig.machineid)
-      {
+     // if (room==myConfig.machineid)
+     // {
         debugdata("set indicator now");
         if(state == 2) state = 1;
         else if(state == 1) state = 2;
-        
+       if(state==4){
+        hooter_on =1; 
+        pcf_out(1,room);
+       }
+       else if(state!=4){
+        hooter_on =0; 
+        pcf_out(0,room);
+       }
         //led_logic(room,state,0);
-      }
+      //}
    }  
 }
 
@@ -275,9 +500,6 @@ void getFormData(const char *formdata1,int socketnumber)
               msg+=String(apip.fromString(argv.c_str()));
               writeEpromS(apip.toString(),32,16);//Required for use with meshmqtt
               copyString(myConfig.myIP,apip.toString(),sizeof(myConfig.myIP));
-  
-  
-              //readEpromS(0,16);
             }
             else if (argk==4){
               //netmask
@@ -502,6 +724,11 @@ void setup() {
   ESP.wdtFeed(); yield();
  
   pinMode(0,INPUT_PULLUP);
+
+  for(int i=0;i<8;i++) {
+    pcf8574.pinMode(i, OUTPUT,LOW);
+  }
+  pcf8574.begin();
   if(myConfig.Fix != 21){
 //     copyString(myConfig.mySSID, "emb_10", sizeof(myConfig.mySSID)); //test_ms10//NeTe
 //    copyString(myConfig.myPass, "NETSOL@123ms", sizeof(myConfig.myPass));  //nEtE@123MS
@@ -520,10 +747,7 @@ void setup() {
      EEPROM.put(100, myConfig);
      EEPROM.commit();
   }
- startconnection();
-
-
- 
+ startconnection(); 
 }
 
 
@@ -535,6 +759,10 @@ void loop() {
     binupdate=0;    
   }
   myrun();
+
+  //if(hooter_on && millis()-hooter_start >=2000){
+   // pcf_out(0,room);
+  //}
   
   delay(1);
   yield();
