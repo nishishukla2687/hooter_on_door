@@ -66,9 +66,10 @@ IPAddress apIP=IPAddress(0,0,0,0);
 //#define DEBUG_WIFI_MULTI(...)
 //#define dbgPrintln
 //asdfasfas
+#define debugmode
 #ifndef dbgPrintln
 #define DEBUG_WIFI_MULTI(fmt, ...) Serial.printf_P((PGM_P)PSTR(fmt), ##__VA_ARGS__)
-#define debugmode
+
 void dbgPrintln(int lvl, String msg)
 {
   Serial.println(msg);
@@ -2069,7 +2070,7 @@ void startconnection()
 {
 
   EEPROM.begin(4096);
-  EEPROM.get(100, myConfig);
+  EEPROM.get(1000, myConfig);
   //EEPROM.get(100 + sizeof(myConfig), myConfig.schedule);
 
   WiFi.persistent(false);

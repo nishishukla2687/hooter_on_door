@@ -10,6 +10,11 @@ String path;
 //#ifdef WEBSOCKETIO
 void socketIOEvent(socketIOmessageType_t type, uint8_t * payload, size_t length);
 //#endif
+
+#define debugmode
+#define NURSECALLNEW 
+
+
 #define PCF8574_LOW_MEMORY
 #include <Wire.h> 
 #include "PCF8574.h"
@@ -74,7 +79,12 @@ struct myconfig
   uint32_t doorIndicatorId;
   int asccode;
   int machineid;
+  int toiletid;
    boolean socketio;
+    int Indicator_timer;
+  boolean default_led ;
+  boolean direct_code_blue ;
+  bool allowReboot;
  
 } myConfig;
 
@@ -96,7 +106,7 @@ void pcf_out(bool on,int room){
      hooter_start = millis();
   }
   else{
-    Ser_println("----------------hooter on--------------------");
+    Ser_println("----------------hooter off--------------------");
      pcf8574.digitalWrite(room-1,LOW);
      hooter_start = millis();
   }
@@ -431,18 +441,26 @@ void sendFormData(int formno)
 {
   String msg;
   if (formno==0)
-    msg="FORM:"+String(formno)+"$NEXT$Select$R|Select Settings|Network Setting:1#Display Setting:2#Reboot:3#Reset:4#Reset1:5#ScanResult:6|1|0";
+    msg="FORM:"+String(formno)+"$NEXT$Select$R|Select Settings|Network Setting:1#Device Setting:2#Reboot:3#Reset:4#Reset1:5#ScanResult:6#Info:7|1|0";
   else if (formno==1)
-    msg="FORM:"+String(formno)+"$DONE$Network Settings$D|Network Mode|Online:0#Offline:1|"+urlencode(myConfig.offline?"1":"0")+"|0$T|SSID||"+urlencode(myConfig.mySSID)+"|0$P|Password||"+urlencode(myConfig.myPass)+"|0$T|IPAddress||"+urlencode(myConfig.myIP)+"|0$T|NETMASK||"+urlencode(myConfig.myNetmask)+"|0$T|GATEWAY||"+urlencode(myConfig.myGateway)+"|0$T|LOCALSERVER||"+urlencode(myConfig.myLocalServer)+urlencode(myConfig.socketio?"1":"0")+"|0";
+    msg="FORM:"+String(formno)+"$DONE$Network Settings$D|Network Mode|Online:0#Offline:1|"+urlencode(myConfig.offline?"1":"0")+"|0$T|SSID||"+urlencode(myConfig.mySSID)+"|0$P|Password||"+urlencode(myConfig.myPass)+"|0$T|IPAddress||"+urlencode(myConfig.myIP)+"|0$T|NETMASK||"+urlencode(myConfig.myNetmask)+"|0$T|GATEWAY||"+urlencode(myConfig.myGateway)+"|0$T|LOCALSERVER||"+urlencode(myConfig.myLocalServer)+"|0$D|Socket Type|Android App:0#Linux Server:1|"+urlencode(myConfig.socketio?"1":"0")+"|0$T|Indicator_timer||"+urlencode(String(myConfig.Indicator_timer))+"|0$D|Allow Reboot|No:0#Yes:1|"+urlencode(myConfig.allowReboot==1?"1":"0")+"|0";
   else if (formno==2)
   {
-    msg = "FORM:" + String(formno) + "$DONE$Search Device Name$T|DEVICENAME||" + urlencode(myConfig.myDeviceName) +"|0";
+    msg = "FORM:" + String(formno) + "$DONE$Search Device Name$T|DEVICENAME||" + urlencode(myConfig.myDeviceName) + "|0$T|Company Code||"+urlencode(String(myConfig.asccode))+"|0$T|Room ID||"+urlencode(String(myConfig.machineid)) ;
+    msg+= "|0$T|Toilet ID||"+urlencode(String(myConfig.toiletid))+"|0$T|My Server||"+urlencode(String(myConfig.myServer))+"|0$T|Server Port||"+urlencode(String(myConfig.myPort))+"|0$T|Door Indicator Id||"+urlencode(String(myConfig.doorIndicatorId))+ "|0";
+    msg += "|0$D|Direct Code Blue Enable|Enable:1#Disable:0|" + urlencode(myConfig.direct_code_blue?"1":"0")+ "|0" ;
+    #ifdef RS485
+    msg += "$D|New 485 Module|Yes:1#No:0|" + urlencode(myConfig.new485Module?"1":"0") +"|0$D|New Protocol|Yes:1#No:0|" + urlencode(myConfig.newProtocol?"1":"0") +"|0";
+    #endif
   }
-/*  
   else if (formno==6)
   {
-   // msg = "FORM:" + String(formno) + showScanResult();
-  }*/
+    msg = "FORM:" + String(formno) + showScanResult();
+  }
+//  else if (formno==7)
+//  {
+//   msg = "FORM:" + String(formno) + String(showInfo());
+//  }
   else 
     msg="";
   if (msg!="")
@@ -500,6 +518,9 @@ void getFormData(const char *formdata1,int socketnumber)
               msg+=String(apip.fromString(argv.c_str()));
               writeEpromS(apip.toString(),32,16);//Required for use with meshmqtt
               copyString(myConfig.myIP,apip.toString(),sizeof(myConfig.myIP));
+  
+  
+              //readEpromS(0,16);
             }
             else if (argk==4){
               //netmask
@@ -524,15 +545,21 @@ void getFormData(const char *formdata1,int socketnumber)
               //writeEpromS(apip.toString(),80,16);
               copyString(myConfig.myLocalServer,apip.toString(),sizeof(myConfig.myLocalServer));
               //readEpromS(0,16);
-            }
+            } else
             if (argk==7){  
               //SSID
               myConfig.socketio=(argv=="1")?true:false;
               
               //writeEpromS(argv,0,16);            
+            }
+//            if(argk==8){
+//              myConfig.Indicator_timer = atoi(argv.c_str());
+//              interval1 = myConfig.Indicator_timer*10000 ;            
+//            }   
+            if(argk==8){
+              myConfig.allowReboot=(argv=="1")?true:false;          
             }               
-          } 
-          //else
+          } else
           if (formid==0)
           {
             if (argk==0){  
@@ -540,8 +567,44 @@ void getFormData(const char *formdata1,int socketnumber)
                 sendFormData(1);
               else if (argv=="2")  
                 sendFormData(2);
-              else if (argv=="3")  
+              else if (argv=="3") 
+              {delay(100);
+                 ESP.restart();
                 ESP.reset();
+                }
+                //sendFormData(3);
+              else if (argv=="4")  
+                { 
+//                  myConfig.offline=true;
+//                  //copyString(myConfig.mySSID,"Avant BKG",sizeof(myConfig.mySSID));                  
+//                  //copyString(myConfig.myPass,"Avant@72",sizeof(myConfig.myPass));
+//
+//                  copyString(myConfig.mySSID,"NETE_5G",sizeof(myConfig.mySSID));
+//                  copyString(myConfig.myPass,"Nete@123#",sizeof(myConfig.myPass));
+//
+//                  copyString(myConfig.myIP, "", sizeof(myConfig.myIP));
+//                  copyString(myConfig.myNetmask, "", sizeof(myConfig.myNetmask));
+//                  copyString(myConfig.myGateway, "", sizeof(myConfig.myGateway));
+//                  
+//                  EEPROM.put(100, myConfig);
+//                  EEPROM.commit();
+//                  ESP.reset();
+                }
+              else if (argv=="5")  
+                {
+//                  myConfig.offline=true;
+//                  //copyString(myConfig.mySSID,"NETE_5G1",sizeof(myConfig.mySSID));
+//                  //copyString(myConfig.myPass,"Nete@123#",sizeof(myConfig.myPass));
+//                  copyString(myConfig.mySSID,String(MESHNETWORK+String(myConfig.asccode)+String(myConfig.machineid-1)),sizeof(myConfig.mySSID));
+//                  //copyString(myConfig.mySSID,String(MESHNETWORK+String(myConfig.asccode)),sizeof(myConfig.mySSID));
+//                  copyString(myConfig.myPass,"MESHPASSWORD",sizeof(myConfig.myPass));
+//                  //copyString(myConfig.myIP, "192.168."+String(100+myConfig.machineid-1)+"."+String(120+myConfig.machineid), sizeof(myConfig.myIP));
+//                  //copyString(myConfig.myNetmask, "255.255.255.0", sizeof(myConfig.myNetmask));
+//                  //copyString(myConfig.myGateway, "192.168."+String(100+myConfig.machineid-1)+".1", sizeof(myConfig.myGateway));
+//                  EEPROM.put(100, myConfig);
+//                  EEPROM.commit();
+//                  ESP.reset();
+                }
               else if (argv=="6")  
                 {
                   sendFormData(6);
@@ -550,8 +613,38 @@ void getFormData(const char *formdata1,int socketnumber)
               return;
               ///copyString(myConfig.myDeviceName,argv);
             }
-          }
-/*          if (formid==4)
+          } else
+          if (formid==3)
+          {
+            if (argk==0){  
+              //if (argv=="2")  
+              itemId=atoi(argv.c_str());
+              sendFormData(4);
+              return;
+            }          
+          } else
+          if (formid==5)
+          {
+            if (argk >=0 && argk<8) {
+              
+              for(byte i=0;i<8;i++)
+              {
+                if (myConfig.type[i]==5 || myConfig.type[i]==6)
+                {
+                  if (argk==0)  
+                  {
+                    myConfig.timer[i] = atoi(argv.c_str());            
+                    break;
+                  }
+                  else
+                    argk--;   
+                }
+                
+              }
+              
+            }
+          } else
+          if (formid==4)
           {
             if (itemId<1) continue;
             if (itemId>10) continue;
@@ -571,27 +664,71 @@ void getFormData(const char *formdata1,int socketnumber)
               //itemId=0;
               Vdate[((itemId - 1) * 2)]=-1;
               Vdate[((itemId - 1) * 2)+1] = -1;
-              EEPROM.put(100, myConfig);
+              EEPROM.put(1000, myConfig);
               EEPROM.commit();
               //sendFormData(3,socketnumber);
               return;
             }
-          } else */
+          } else 
           if (formid==2)
           {
             if (argk==0) {  
-
+              //SSID
+              //mesh.Myssid=argv;
+              //writeEpromS(argv,96,16);
               copyString(myConfig.myDeviceName,argv,sizeof(myConfig.myDeviceName));
             }
             else if (argk==1){  
-
+              //SSID
+              //mesh.Myssid=argv;
+              //writeEpromS(argv,132,16);
+              myConfig.asccode=atoi(argv.c_str());
             }
             else if (argk==2){  
-
+              //SSID
+              //mesh.Myssid=argv;
+              //writeEpromS(argv,148,16);
+              myConfig.machineid=atoi(argv.c_str());
             }          
             else if (argk==3){  
-
+              myConfig.toiletid=atoi(argv.c_str());
             }                    
+            else if (argk==4){  
+              copyString(myConfig.myServer,argv,sizeof(myConfig.myServer));
+             }
+            else if (argk==5){  
+              myConfig.myPort=atoi(argv.c_str());
+            }
+            else if (argk==6){  
+              myConfig.doorIndicatorId=atoi(argv.c_str());
+            }          
+//            else if (argk==7){  
+//              myConfig.color_row_frnt=atoi(argv.c_str());
+//            } 
+//            else if (argk==8){  
+//              myConfig.color_row_toi=atoi(argv.c_str());
+//            } 
+//            else if (argk==9){  
+//              myConfig.color_row_indi=atoi(argv.c_str());
+//            }
+            else if (argk==10){ 
+              myConfig.direct_code_blue=(argv=="1")?true:false; 
+              //myConfig.color_row_toi=atoi(argv.c_str());
+            } 
+//            else if (argk==11){
+//              myConfig.default_led=(argv=="1")?true:false;  
+//              // myConfig.color_row_indi=atoi(argv.c_str());
+//            }
+//          else if (argk==12){
+//         myConfig.ledBrightness= atoi(argv.c_str());
+//         
+//        } else if (argk==13){
+//         myConfig.new485Module= (argv=="1")?true:false;  ;         
+//        }     else if (argk==14){
+//         myConfig.newProtocol= (argv=="1")?true:false;  ;
+//         
+//        }     
+            
           }
           else if (formid == -1)
           {
@@ -611,7 +748,7 @@ void getFormData(const char *formdata1,int socketnumber)
   sendToAll(msg.c_str(),0);
   if (formid>=0)
   {
-    EEPROM.put(100,myConfig);
+    EEPROM.put(1000,myConfig);
     EEPROM.commit();    
     sendFormData(0);
   }
@@ -634,7 +771,7 @@ char *getCurrentStatus()
 #ifdef ether86
   a = a + ",S3-0:0:IP " + ((ethercon==1)?eth.localIP().toString():WiFi.localIP().toString())+" T" +String((int)(nowmillis/1000))+" v5.5";  
 #else
-  a = a + ",S3-0:0:IP " + WiFi.localIP().toString()+" T" +String((int)(nowmillis/1000))+" v5.6";  
+  a = a + ",S3-0:0:IP " + WiFi.localIP().toString()+" T" +String((int)(nowmillis/1000))+" v5.8";  
 #endif  
 //  a = a + ",S4-0:0:MQTT "+String(client.connected());
   a = a + ",S4-0:0:MQTT "+String(client.connected())+" Web"+(myConfig.socketio?"IO ":"Soc ")+String(myConfig.myServer)+" "+String(webSocketClient.isConnected())+" "+String(webSocketIo.isConnected());
@@ -718,36 +855,38 @@ void handleBinUpdate(int local){
 void setup() {
   Serial.begin(1000000);
   Serial.println("----------setup___");
-  EEPROM.begin(4096);
-  delay(10);
-  ESP.wdtEnable(20000); // make the watch dog timeout longer
-  ESP.wdtFeed(); yield();
  
-  pinMode(0,INPUT_PULLUP);
+ 
+ 
+ 
+  
+  if(myConfig.Fix != 23){
+//     copyString(myConfig.mySSID, "emb_10", sizeof(myConfig.mySSID)); //test_ms10//NeTe
+//    copyString(myConfig.myPass, "NETSOL@123ms", sizeof(myConfig.myPass));  //nEtE@123MS
+    copyString(myConfig.mySSID, "NETE_5G", sizeof(myConfig.mySSID)); //test_ms10//NeTe
+    copyString(myConfig.myPass, "Nete@123#", sizeof(myConfig.myPass));  //nEtE@123MS
+    copyString(myConfig.myIP, "192.168.10.148", sizeof(myConfig.myIP));
+    copyString(myConfig.myNetmask, "255.255.248.0", sizeof(myConfig.myNetmask));
+    copyString(myConfig.myGateway, "192.168.11.244", sizeof(myConfig.myGateway));
+    copyString(myConfig.myLocalServer, "", sizeof(myConfig.myLocalServer));
+    copyString(myConfig.myDeviceName, F("hooter"), sizeof(myConfig.myDeviceName));
+    copyString(myConfig.myServer,"192.168.8.42", sizeof(myConfig.myServer));
+    myConfig.myPort = 8090;
+     myConfig.myDeviceIdentification='C';
+     myConfig.asccode=1;  //<----------------123456
+    myConfig.machineid=2;
+    myConfig.Fix = 22 ;
+    myConfig.Indicator_timer = 5;
+      Serial.println("my config");
+     EEPROM.put(1000, myConfig);
+     EEPROM.commit();
+  }
+ startconnection(); 
 
   for(int i=0;i<8;i++) {
     pcf8574.pinMode(i, OUTPUT,LOW);
   }
   pcf8574.begin();
-  if(myConfig.Fix != 21){
-//     copyString(myConfig.mySSID, "emb_10", sizeof(myConfig.mySSID)); //test_ms10//NeTe
-//    copyString(myConfig.myPass, "NETSOL@123ms", sizeof(myConfig.myPass));  //nEtE@123MS
-    copyString(myConfig.mySSID, "NETE_5G", sizeof(myConfig.mySSID)); //test_ms10//NeTe
-    copyString(myConfig.myPass, "Nete@123#", sizeof(myConfig.myPass));  //nEtE@123MS
-    copyString(myConfig.myIP, "192.168.10.144", sizeof(myConfig.myIP));
-    copyString(myConfig.myNetmask, "255.255.248.0", sizeof(myConfig.myNetmask));
-    copyString(myConfig.myGateway, "192.168.11.244", sizeof(myConfig.myGateway));
-    copyString(myConfig.myLocalServer, "", sizeof(myConfig.myLocalServer));
-    copyString(myConfig.myDeviceName, F("token SK 123"), sizeof(myConfig.myDeviceName));
-     myConfig.myDeviceIdentification='C';
-     myConfig.asccode=1;  //<----------------123456
-    myConfig.machineid=2;
-    myConfig.Fix = 21 ;
-      Serial.println("my config");
-     EEPROM.put(100, myConfig);
-     EEPROM.commit();
-  }
- startconnection(); 
 }
 
 
@@ -759,6 +898,11 @@ void loop() {
     binupdate=0;    
   }
   myrun();
+  if(sock_event==1){
+    sock_event = 0;
+    sock_check();
+    socket_payload = "";
+  }
 
   //if(hooter_on && millis()-hooter_start >=2000){
    // pcf_out(0,room);
