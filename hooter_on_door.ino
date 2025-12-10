@@ -10,7 +10,7 @@ String path;
 //#ifdef WEBSOCKETIO
 void socketIOEvent(socketIOmessageType_t type, uint8_t * payload, size_t length);
 //#endif
-
+#define ether86
 #define debugmode
 #define NURSECALLNEW 
 
@@ -61,7 +61,6 @@ int no_room_zone6 = 0;
 
 
 
-
 struct mySchedule
 {
   int16_t hourminstart;
@@ -98,12 +97,12 @@ struct myconfig
   boolean default_led ;
   boolean direct_code_blue ;
   bool allowReboot;
-  int zone1[MAX_VALUES];
-  int zone2[MAX_VALUES];
-  int zone3[MAX_VALUES];
-  int zone4[MAX_VALUES];
-  int zone5[MAX_VALUES];
-  int zone6[MAX_VALUES];
+//  int zone1[MAX_VALUES];
+//  int zone2[MAX_VALUES];
+//  int zone3[MAX_VALUES];
+//  int zone4[MAX_VALUES];
+//  int zone5[MAX_VALUES];
+//  int zone6[MAX_VALUES];
   char zone_1[50];
   char zone_2[50];
   char zone_3[50];
@@ -135,94 +134,143 @@ int binupdate=0;
 int values[MAX_VALUES];     // output array
 
 
-int find_zone(int rum){
-int a = 0;  
-  if(no_room_zone1>0){  
-  for (int i = 1; i <=no_room_zone1; i++) {
-      if (myConfig.zone1[i] == rum) {
-          a=1;   // found
-      }
-    }    
-  }
-  else if(no_room_zone2>0){
-    for (int i = 1; i <=no_room_zone2; i++) {
-      if (myConfig.zone2[i] == rum) {
-          a=1;   // found
-      }
-    }
-  }
-  else if(no_room_zone3>0){
-    for (int i = 1; i <= no_room_zone3; i++) {
-      if (myConfig.zone3[i] == rum) {
-          a=3;   // found
-      }
-    }
-  }
-  else if(no_room_zone4>0){
-    for (int i = 1; i <= no_room_zone4; i++) {
-      if (myConfig.zone4[i] == rum) {
-          a=4;   // found
-      }
-    }
-  }
-  else if(no_room_zone5>0){
-    for (int i = 1; i <= no_room_zone5; i++) {
-      if (myConfig.zone5[i] == rum) {
-          a=5;   // found
-      }
-    }
-  }
-  else if(no_room_zone6>0){
-    for (int i = 1; i <= no_room_zone6; i++) {
-      if (myConfig.zone6[i] == rum) {
-          a=6;   // found
-      }
-    }
-  }
-  Ser_println("zone: "+String(a));
-  return a;
+int getZoneIndex(int num) {
+
+  if (isNumInRangeChar(num, myConfig.zone_1)) return 1;
+  if (isNumInRangeChar(num, myConfig.zone_2)) return 2;
+  if (isNumInRangeChar(num, myConfig.zone_3)) return 3;
+  if (isNumInRangeChar(num, myConfig.zone_4)) return 4;
+  if (isNumInRangeChar(num, myConfig.zone_5)) return 5;
+  if (isNumInRangeChar(num, myConfig.zone_6)) return 6;
+
+  return 0; // not found in any zone
 }
-int parseRangeToArray(String input, int out[]) {
-  int count = 0;
 
-  while (input.length() > 0) {
-    int commaIndex = input.indexOf(',');
 
+
+bool isNumInRangeChar(int num, const char *rangeStr) {
+  String s = String(rangeStr);  // convert to String for easy parsing
+  s.trim();
+
+  while (s.length() > 0) {
+    int commaIndex = s.indexOf(',');
     String token;
+
     if (commaIndex == -1) {
-      token = input;
-      input = "";
+      token = s;
+      s = "";
     } else {
-      token = input.substring(0, commaIndex);
-      input = input.substring(commaIndex + 1);
+      token = s.substring(0, commaIndex);
+      s = s.substring(commaIndex + 1);
     }
 
     token.trim();
     int dashIndex = token.indexOf('-');
 
-    // Handle range: "a-b"
     if (dashIndex != -1) {
       int start = token.substring(0, dashIndex).toInt();
       int end   = token.substring(dashIndex + 1).toInt();
-      Ser_println("start index: "+String(start));
-      Ser_println("end index: "+String(end));
-      
-      for (int i = start; i <= end; i++) {
-        if (count < MAX_VALUES) {
-          out[count++] = i;
-        }
-      }
-    } 
-    // Handle single number
-    else {
-      if (count < MAX_VALUES) {
-        out[count++] = token.toInt();
-      }
+      if (num >= start && num <= end)
+        return true;
+    } else {
+      if (num == token.toInt())
+        return true;
     }
   }
-  Ser_println("total room :"+String(count));
-  return count; // total filled values
+
+  return false;
 }
+
+
+
+//int find_zone(int rum){
+//int a = 0;  
+//  if(no_room_zone1>0){  
+//  for (int i = 1; i <=no_room_zone1; i++) {
+//      if (myConfig.zone1[i] == rum) {
+//          a=1;   // found
+//      }
+//    }    
+//  }
+//  else if(no_room_zone2>0){
+//    for (int i = 1; i <=no_room_zone2; i++) {
+//      if (myConfig.zone2[i] == rum) {
+//          a=2;   // found
+//      }
+//    }
+//  }
+//  else if(no_room_zone3>0){
+//    for (int i = 1; i <= no_room_zone3; i++) {
+//      if (myConfig.zone3[i] == rum) {
+//          a=3;   // found
+//      }
+//    }
+//  }
+//  else if(no_room_zone4>0){
+//    for (int i = 1; i <= no_room_zone4; i++) {
+//      if (myConfig.zone4[i] == rum) {
+//          a=4;   // found
+//      }
+//    }
+//  }
+//  else if(no_room_zone5>0){
+//    for (int i = 1; i <= no_room_zone5; i++) {
+//      if (myConfig.zone5[i] == rum) {
+//          a=5;   // found
+//      }
+//    }
+//  }
+//  else if(no_room_zone6>0){
+//    for (int i = 1; i <= no_room_zone6; i++) {
+//      if (myConfig.zone6[i] == rum) {
+//          a=6;   // found
+//      }
+//    }
+//  }
+//  Ser_println("zone: "+String(a));
+//  return a;
+//}
+//int parseRangeToArray(String input, int out[],int z) {
+//  int count = 0;
+//  if(z==1)
+//  while (input.length() > 0) {
+//    int commaIndex = input.indexOf(',');
+//
+//    String token;
+//    if (commaIndex == -1) {
+//      token = input;
+//      input = "";
+//    } else {
+//      token = input.substring(0, commaIndex);
+//      input = input.substring(commaIndex + 1);
+//    }
+//
+//    token.trim();
+//    int dashIndex = token.indexOf('-');
+//
+//    // Handle range: "a-b"
+//    if (dashIndex != -1) {
+//      int start = token.substring(0, dashIndex).toInt();
+//      int end   = token.substring(dashIndex + 1).toInt();
+//      Ser_println("start index: "+String(start));
+//      Ser_println("end index: "+String(end));
+//      
+//      for (int i = start; i <= end; i++) {
+//        if (count < MAX_VALUES) {
+//          out[count++] = i;
+//        }
+//      }
+//    } 
+//    // Handle single number
+//    else {
+//      if (count < MAX_VALUES) {
+//        out[count++] = token.toInt();
+//      }
+//    }
+//  }
+//  Ser_println("total room :"+String(count));
+//  return count; // total filled values
+//}
 
 
 void pcf_out(bool on,int room){
@@ -456,7 +504,7 @@ void processdata(String temp_s)
 //        else if(state == 1) state = 2;
        if(state==4){
         hooter_on =1; 
-        int d = find_zone(room);
+        int d = getZoneIndex(room);
         door_state[room]=room;        
         pcf_out(1,d);
        }
@@ -464,7 +512,7 @@ void processdata(String temp_s)
         hooter_on =0; 
         if(door_state[room]==room){
           door_state[room] = 0;
-          int d = find_zone(room);
+          int d = getZoneIndex(room);
           pcf_out(0,d);
         }
         
@@ -574,7 +622,7 @@ void sendFormData(int formno)
 {
   String msg;
   if (formno==0)
-    msg="FORM:"+String(formno)+"$NEXT$Select$R|Select Settings|Network Setting:1#Device Setting:2#Reboot:3#Zone setting:4#Reset1:5#ScanResult:6#Info:7|1|0";
+    msg="FORM:"+String(formno)+"$NEXT$Select$R|Select Settings|Network Setting:1#Device Setting:2#Zone setting:3#Reboot:4#Reset1:5#ScanResult:6#Info:7|1|0";
   else if (formno==1)
     msg="FORM:"+String(formno)+"$DONE$Network Settings$D|Network Mode|Online:0#Offline:1|"+urlencode(myConfig.offline?"1":"0")+"|0$T|SSID||"+urlencode(myConfig.mySSID)+"|0$P|Password||"+urlencode(myConfig.myPass)+"|0$T|IPAddress||"+urlencode(myConfig.myIP)+"|0$T|NETMASK||"+urlencode(myConfig.myNetmask)+"|0$T|GATEWAY||"+urlencode(myConfig.myGateway)+"|0$T|LOCALSERVER||"+urlencode(myConfig.myLocalServer)+"|0$D|Socket Type|Android App:0#Linux Server:1|"+urlencode(myConfig.socketio?"1":"0")+"|0$T|Indicator_timer||"+urlencode(String(myConfig.Indicator_timer))+"|0$D|Allow Reboot|No:0#Yes:1|"+urlencode(myConfig.allowReboot==1?"1":"0")+"|0";
   else if (formno==2)
@@ -586,7 +634,7 @@ void sendFormData(int formno)
     msg += "$D|New 485 Module|Yes:1#No:0|" + urlencode(myConfig.new485Module?"1":"0") +"|0$D|New Protocol|Yes:1#No:0|" + urlencode(myConfig.newProtocol?"1":"0") +"|0";
     #endif
   }
-  else if(formno==4){
+  else if(formno==3){//4
     msg = "FORM:" + String(formno) +"$DONE$Zone Settings$T|Zone 1||" + urlencode(myConfig.zone_1) + "|0$T|Zone 2||"+ urlencode(myConfig.zone_2)+ "|0$T|Zone 3||"+ urlencode(myConfig.zone_3)+ "|0$T|Zone 4||"+ urlencode(myConfig.zone_4)+ "|0$T|Zone 5||"+ urlencode(myConfig.zone_5)+ "|0$T|Zone 6||"+ urlencode(myConfig.zone_6)+"|0" ; 
   }
   else if (formno==6)
@@ -703,15 +751,15 @@ void getFormData(const char *formdata1,int socketnumber)
                 sendFormData(1);
               else if (argv=="2")  
                 sendFormData(2);
-              else if (argv=="3") 
+              else if (argv=="4") //3
               {delay(100);
                  ESP.restart();
                 ESP.reset();
                 }
                 //sendFormData(3);
-              else if (argv=="4")  
+              else if (argv=="3")  //4
                 { 
-                    sendFormData(4);
+                    sendFormData(3);//4
 //                  myConfig.offline=true;
 //                  //copyString(myConfig.mySSID,"Avant BKG",sizeof(myConfig.mySSID));                  
 //                  //copyString(myConfig.myPass,"Avant@72",sizeof(myConfig.myPass));
@@ -751,7 +799,7 @@ void getFormData(const char *formdata1,int socketnumber)
               ///copyString(myConfig.myDeviceName,argv);
             }
           } else
-          if (formid==3)
+          if (formid==4)//3
           {
             if (argk==0){  
               //if (argv=="2")  
@@ -781,31 +829,31 @@ void getFormData(const char *formdata1,int socketnumber)
               
             }
           } else
-          if (formid==4)
+          if (formid==3)//4
           {
             if(argk == 0){
               copyString(myConfig.zone_1,argv, sizeof(myConfig.zone_1));             
-              no_room_zone1 = parseRangeToArray(argv,myConfig.zone1);
+              //no_room_zone1 = parseRangeToArray(argv,myConfig.zone1,1);
             }
             if(argk == 1){
              copyString(myConfig.zone_2,argv, sizeof(myConfig.zone_2)); 
-               no_room_zone2 = parseRangeToArray(argv,myConfig.zone2);
+              // no_room_zone2 = parseRangeToArray(argv,myConfig.zone2);
             }
             if(argk == 2){
              copyString(myConfig.zone_3,argv, sizeof(myConfig.zone_3)); 
-               no_room_zone3 = parseRangeToArray(argv,myConfig.zone3);
+               //no_room_zone3 = parseRangeToArray(argv,myConfig.zone3);
             }
             if(argk == 3){
               copyString(myConfig.zone_4,argv, sizeof(myConfig.zone_4)); 
-               no_room_zone4 = parseRangeToArray(argv,myConfig.zone4);
+             //  no_room_zone4 = parseRangeToArray(argv,myConfig.zone4);
             }
             if(argk == 4){
              copyString(myConfig.zone_5,argv, sizeof(myConfig.zone_5)); 
-               no_room_zone5 = parseRangeToArray(argv,myConfig.zone5);
+           //    no_room_zone5 = parseRangeToArray(argv,myConfig.zone5);
             }
             if(argk == 5){
               copyString(myConfig.zone_6,argv, sizeof(myConfig.zone_6)); 
-               no_room_zone6 = parseRangeToArray(argv,myConfig.zone6);
+//               no_room_zone6 = parseRangeToArray(argv,myConfig.zone6);
             }
           } else 
           if (formid==2)
@@ -907,9 +955,9 @@ char *getCurrentStatus()
   a="S1-9999:0:"+String(myConfig.myDeviceName)+" C"+String(WiFi.softAPgetStationNum()) ;  
   a = a + ",S2-0:0:Mem "+String(ESP.getFreeHeap()/1000) ;
 #ifdef ether86
-  a = a + ",S3-0:0:IP " + ((ethercon==1)?eth.localIP().toString():WiFi.localIP().toString())+" T" +String((int)(nowmillis/1000))+" v5.5";  
+  a = a + ",S3-0:0:IP " + ((ethercon==1)?eth.localIP().toString():WiFi.localIP().toString())+" T" +String((int)(nowmillis/1000))+" v6.2";  
 #else
-  a = a + ",S3-0:0:IP " + WiFi.localIP().toString()+" T" +String((int)(nowmillis/1000))+" v5.8";  
+  a = a + ",S3-0:0:IP " + WiFi.localIP().toString()+" T" +String((int)(nowmillis/1000))+" v6.2";  
 #endif  
 //  a = a + ",S4-0:0:MQTT "+String(client.connected());
   a = a + ",S4-0:0:MQTT "+String(client.connected())+" Web"+(myConfig.socketio?"IO ":"Soc ")+String(myConfig.myServer)+" "+String(webSocketClient.isConnected())+" "+String(webSocketIo.isConnected());
@@ -959,11 +1007,11 @@ void handleBinUpdate(int local){
       t_httpUpdate_return ret;
       if (local==2)
       {
-          ret = ESPhttpUpdate.update(client, "http://192.168.11.4/project.php?d=Arduino/final_program&p=hooter_on_door");        
+          ret = ESPhttpUpdate.update(client, "http://192.168.11.4/project.php?d=Arduino/final_program/Nurse&p=hooter_on_door");        
       }
       else
         //mqttservers[mqttserversnow]
-        ret = ESPhttpUpdate.update(client, "http://ask4token.com/project.php?d=Arduino/final_program&p=hooter_on_door");
+        ret = ESPhttpUpdate.update(client, "http://ask4token.com/project.php?d=Arduino/final_program/Nurse&p=hooter_on_door");
       // Or:
       //t_httpUpdate_return ret = ESPhttpUpdate.update(client, "server", 80, "file.bin");
   
