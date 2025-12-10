@@ -18,7 +18,18 @@ void socketIOEvent(socketIOmessageType_t type, uint8_t * payload, size_t length)
 #define PCF8574_LOW_MEMORY
 #include <Wire.h> 
 #include "PCF8574.h"
-PCF8574 pcf8574(0x38);
+
+byte detect_i2c_add(byte add1,byte add2){
+  byte error;
+  Wire.begin();
+  delay(1);
+  Wire.beginTransmission(add1);
+    error = Wire.endTransmission();
+    if(error==0)return add1;
+    else return add2;
+}
+
+PCF8574 pcf8574(detect_i2c_add(0x38,0x27));
 
 #define MAX_VALUES 50 
 
@@ -499,12 +510,13 @@ void processdata(String temp_s)
       debugdata(out1.c_str());
      // if (room==myConfig.machineid)
      // {
-        debugdata("set indicator now");
+        
 //        if(state == 2) state = 1;
 //        else if(state == 1) state = 2;
        if(state==4){
         hooter_on =1; 
         int d = getZoneIndex(room);
+        debugdata(String("code blue alert on zone: "+String(d)).c_str());
         door_state[room]=room;        
         pcf_out(1,d);
        }
@@ -955,9 +967,9 @@ char *getCurrentStatus()
   a="S1-9999:0:"+String(myConfig.myDeviceName)+" C"+String(WiFi.softAPgetStationNum()) ;  
   a = a + ",S2-0:0:Mem "+String(ESP.getFreeHeap()/1000) ;
 #ifdef ether86
-  a = a + ",S3-0:0:IP " + ((ethercon==1)?eth.localIP().toString():WiFi.localIP().toString())+" T" +String((int)(nowmillis/1000))+" v6.2";  
+  a = a + ",S3-0:0:IP " + ((ethercon==1)?eth.localIP().toString():WiFi.localIP().toString())+" T" +String((int)(nowmillis/1000))+" v6.3";  
 #else
-  a = a + ",S3-0:0:IP " + WiFi.localIP().toString()+" T" +String((int)(nowmillis/1000))+" v6.2";  
+  a = a + ",S3-0:0:IP " + WiFi.localIP().toString()+" T" +String((int)(nowmillis/1000))+" v6.3";  
 #endif  
 //  a = a + ",S4-0:0:MQTT "+String(client.connected());
   a = a + ",S4-0:0:MQTT "+String(client.connected())+" Web"+(myConfig.socketio?"IO ":"Soc ")+String(myConfig.myServer)+" "+String(webSocketClient.isConnected())+" "+String(webSocketIo.isConnected());

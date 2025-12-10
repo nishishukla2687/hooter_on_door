@@ -2135,7 +2135,23 @@ server.on("/forms", []()
              server.sendHeader(F("Content-Encoding"), F("gzip"));
              server.send(200, "text/html", (const char*)index_html_gz, index_html_gz_len);
             });
-
+server.on("/debug", []()
+            {
+               String s ="";
+               for(int i=0; i<MAX_VALUES; i++){
+                if(door_state[i]>0){
+                  s += String(door_state[i])+"\n";
+                }
+               }
+               s += "active zones: \n";
+               for (int i = 0; i < 8; i++) {
+                    uint8_t st = pcf8574.digitalRead(i);  // read pin
+                    s+= String(st)+"\n";
+                  }
+               //"MySetID:"+String(ID)+"\n";
+                server.send(200, "text/plain", s);  
+             
+            });
 
 
 /*
