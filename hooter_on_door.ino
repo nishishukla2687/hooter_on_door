@@ -1,3 +1,23 @@
+/* 
+ *  add rooms in series per zone 
+ *  exp: zone 1 have 1 to 6 rooms then in zone 1 , 1-6
+ *  its working on code blue only
+ *  check for android app only
+*/
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 #define ALPHACHANGE
 #define MQTTNOTREQUIRED
 #include <WebSocketsClient.h>
@@ -31,7 +51,7 @@ byte detect_i2c_add(byte add1,byte add2){
 
 PCF8574 pcf8574(detect_i2c_add(0x38,0x27));
 
-#define MAX_VALUES 50 
+#define Total_rooms 50 
 
 
 String socket_payload="";
@@ -39,21 +59,11 @@ bool sock_event = 0;
 int door_st = 0;
 int room_status[100]={0};//50
 int room_num[100]={0};//50
-int door_state[MAX_VALUES]={0};
+int door_state[Total_rooms]={0};
 bool hooter_on=0;
 unsigned long hooter_start=0;
-//int zone1[MAX_VALUES] = {0};
-//int zone2[MAX_VALUES] = {0};
-//int zone3[MAX_VALUES] = {0};
-//int zone4[MAX_VALUES] = {0};
-//int zone5[MAX_VALUES] = {0};
-//int zone6[MAX_VALUES] = {0};
-int no_room_zone1 = 0;
-int no_room_zone2 = 0;
-int no_room_zone3 = 0;
-int no_room_zone4 = 0;
-int no_room_zone5 = 0;
-int no_room_zone6 = 0;
+
+
 
 #define Sdebug
 
@@ -68,8 +78,6 @@ int no_room_zone6 = 0;
 #define Ser_print //
 #define Ser_printf //
 #endif
-
-
 
 
 struct mySchedule
@@ -90,10 +98,9 @@ struct myconfig
   char myLocalServer[16];
   char myDeviceName[20];
 
-  int Fix;
+  int Fix; 
   mySchedule schedule[10];
-  byte type[8];
-  //byte fansp[8];
+  byte type[8]; 
   int timer[8];
   boolean offline;  
   char myServer[20];
@@ -108,61 +115,34 @@ struct myconfig
   boolean default_led ;
   boolean direct_code_blue ;
   bool allowReboot;
-//  int zone1[MAX_VALUES];
-//  int zone2[MAX_VALUES];
-//  int zone3[MAX_VALUES];
-//  int zone4[MAX_VALUES];
-//  int zone5[MAX_VALUES];
-//  int zone6[MAX_VALUES];
-  char zone_1[50];
-  char zone_2[50];
-  char zone_3[50];
-  char zone_4[50];
-  char zone_5[50];
-  char zone_6[50];
-//  String zone_2 = "";
-//  String zone_3 = "";
-//  String zone_4 = "";
-//  String zone_5 = "";
-//  String zone_6 = "";
-
- 
+  int Total_zone;
+  String ranges[10];
 } myConfig;
+
 
 #define debugmode
 #include "NewMeshN.h"
 
 byte soc_connected=0;
 
-
-
 #include <ESP8266HTTPClient.h>
 #include <ESP8266httpUpdate.h>
 int binupdate=0;
 
-#define MAX_VALUES 50      // set your required size
-
-int values[MAX_VALUES];     // output array
-
 
 int getZoneIndex(int num) {
-
-  if (isNumInRangeChar(num, myConfig.zone_1)) return 1;
-  if (isNumInRangeChar(num, myConfig.zone_2)) return 2;
-  if (isNumInRangeChar(num, myConfig.zone_3)) return 3;
-  if (isNumInRangeChar(num, myConfig.zone_4)) return 4;
-  if (isNumInRangeChar(num, myConfig.zone_5)) return 5;
-  if (isNumInRangeChar(num, myConfig.zone_6)) return 6;
-
-  return 0; // not found in any zone
+  int a = -1;
+  for(int l=0;l< myConfig.Total_zone ;l++){
+    if (isNumInRangeChar(num, myConfig.ranges[l])) a = l; 
+  }
+  return a;
 }
 
 
-
-bool isNumInRangeChar(int num, const char *rangeStr) {
+bool isNumInRangeChar(int num, String rangeStr) {
   String s = String(rangeStr);  // convert to String for easy parsing
   s.trim();
-
+Ser_println(s);
   while (s.length() > 0) {
     int commaIndex = s.indexOf(',');
     String token;
@@ -181,6 +161,7 @@ bool isNumInRangeChar(int num, const char *rangeStr) {
     if (dashIndex != -1) {
       int start = token.substring(0, dashIndex).toInt();
       int end   = token.substring(dashIndex + 1).toInt();
+      Ser_println("start: "+String(start)+"end: "+String(end));
       if (num >= start && num <= end)
         return true;
     } else {
@@ -193,106 +174,15 @@ bool isNumInRangeChar(int num, const char *rangeStr) {
 }
 
 
-
-//int find_zone(int rum){
-//int a = 0;  
-//  if(no_room_zone1>0){  
-//  for (int i = 1; i <=no_room_zone1; i++) {
-//      if (myConfig.zone1[i] == rum) {
-//          a=1;   // found
-//      }
-//    }    
-//  }
-//  else if(no_room_zone2>0){
-//    for (int i = 1; i <=no_room_zone2; i++) {
-//      if (myConfig.zone2[i] == rum) {
-//          a=2;   // found
-//      }
-//    }
-//  }
-//  else if(no_room_zone3>0){
-//    for (int i = 1; i <= no_room_zone3; i++) {
-//      if (myConfig.zone3[i] == rum) {
-//          a=3;   // found
-//      }
-//    }
-//  }
-//  else if(no_room_zone4>0){
-//    for (int i = 1; i <= no_room_zone4; i++) {
-//      if (myConfig.zone4[i] == rum) {
-//          a=4;   // found
-//      }
-//    }
-//  }
-//  else if(no_room_zone5>0){
-//    for (int i = 1; i <= no_room_zone5; i++) {
-//      if (myConfig.zone5[i] == rum) {
-//          a=5;   // found
-//      }
-//    }
-//  }
-//  else if(no_room_zone6>0){
-//    for (int i = 1; i <= no_room_zone6; i++) {
-//      if (myConfig.zone6[i] == rum) {
-//          a=6;   // found
-//      }
-//    }
-//  }
-//  Ser_println("zone: "+String(a));
-//  return a;
-//}
-//int parseRangeToArray(String input, int out[],int z) {
-//  int count = 0;
-//  if(z==1)
-//  while (input.length() > 0) {
-//    int commaIndex = input.indexOf(',');
-//
-//    String token;
-//    if (commaIndex == -1) {
-//      token = input;
-//      input = "";
-//    } else {
-//      token = input.substring(0, commaIndex);
-//      input = input.substring(commaIndex + 1);
-//    }
-//
-//    token.trim();
-//    int dashIndex = token.indexOf('-');
-//
-//    // Handle range: "a-b"
-//    if (dashIndex != -1) {
-//      int start = token.substring(0, dashIndex).toInt();
-//      int end   = token.substring(dashIndex + 1).toInt();
-//      Ser_println("start index: "+String(start));
-//      Ser_println("end index: "+String(end));
-//      
-//      for (int i = start; i <= end; i++) {
-//        if (count < MAX_VALUES) {
-//          out[count++] = i;
-//        }
-//      }
-//    } 
-//    // Handle single number
-//    else {
-//      if (count < MAX_VALUES) {
-//        out[count++] = token.toInt();
-//      }
-//    }
-//  }
-//  Ser_println("total room :"+String(count));
-//  return count; // total filled values
-//}
-
-
 void pcf_out(bool on,int room){
   if(on){
      Ser_println("----------------hooter on--------------------");
-     pcf8574.digitalWrite(room-1,HIGH);
+     pcf8574.digitalWrite(room,HIGH);
      hooter_start = millis();
   }
   else{
     Ser_println("----------------hooter off--------------------");
-     pcf8574.digitalWrite(room-1,LOW);
+     pcf8574.digitalWrite(room,LOW);
      hooter_start = millis();
   }
 }
@@ -639,15 +529,19 @@ void sendFormData(int formno)
     msg="FORM:"+String(formno)+"$DONE$Network Settings$D|Network Mode|Online:0#Offline:1|"+urlencode(myConfig.offline?"1":"0")+"|0$T|SSID||"+urlencode(myConfig.mySSID)+"|0$P|Password||"+urlencode(myConfig.myPass)+"|0$T|IPAddress||"+urlencode(myConfig.myIP)+"|0$T|NETMASK||"+urlencode(myConfig.myNetmask)+"|0$T|GATEWAY||"+urlencode(myConfig.myGateway)+"|0$T|LOCALSERVER||"+urlencode(myConfig.myLocalServer)+"|0$D|Socket Type|Android App:0#Linux Server:1|"+urlencode(myConfig.socketio?"1":"0")+"|0$T|Indicator_timer||"+urlencode(String(myConfig.Indicator_timer))+"|0$D|Allow Reboot|No:0#Yes:1|"+urlencode(myConfig.allowReboot==1?"1":"0")+"|0";
   else if (formno==2)
   {
-    msg = "FORM:" + String(formno) + "$DONE$Search Device Name$T|DEVICENAME||" + urlencode(myConfig.myDeviceName) + "|0$T|Company Code||"+urlencode(String(myConfig.asccode))+"|0$T|Room ID||"+urlencode(String(myConfig.machineid)) ;
-    msg+= "|0$T|Toilet ID||"+urlencode(String(myConfig.toiletid))+"|0$T|My Server||"+urlencode(String(myConfig.myServer))+"|0$T|Server Port||"+urlencode(String(myConfig.myPort))+"|0$T|Door Indicator Id||"+urlencode(String(myConfig.doorIndicatorId))+ "|0";
+    msg = "FORM:" + String(formno) + "$DONE$Search Device Name$T|DEVICENAME||" + urlencode(myConfig.myDeviceName) + "|0$T|Company Code||"+urlencode(String(myConfig.asccode))+"|0$T|Room ID||"+urlencode(String(myConfig.machineid))+"|0" ;
+    msg+= "|0$T|Toilet ID||"+urlencode(String(myConfig.toiletid))+"|0$T|My Server||"+urlencode(String(myConfig.myServer))+"|0$T|Server Port||"+urlencode(String(myConfig.myPort))+"|0$T|Door Indicator Id||"+urlencode(String(myConfig.doorIndicatorId))+"|0$T|Total zone||"+urlencode(String(myConfig.Total_zone))+ "|0";
     msg += "|0$D|Direct Code Blue Enable|Enable:1#Disable:0|" + urlencode(myConfig.direct_code_blue?"1":"0")+ "|0" ;
     #ifdef RS485
     msg += "$D|New 485 Module|Yes:1#No:0|" + urlencode(myConfig.new485Module?"1":"0") +"|0$D|New Protocol|Yes:1#No:0|" + urlencode(myConfig.newProtocol?"1":"0") +"|0";
     #endif
   }
-  else if(formno==3){//4
-    msg = "FORM:" + String(formno) +"$DONE$Zone Settings$T|Zone 1||" + urlencode(myConfig.zone_1) + "|0$T|Zone 2||"+ urlencode(myConfig.zone_2)+ "|0$T|Zone 3||"+ urlencode(myConfig.zone_3)+ "|0$T|Zone 4||"+ urlencode(myConfig.zone_4)+ "|0$T|Zone 5||"+ urlencode(myConfig.zone_5)+ "|0$T|Zone 6||"+ urlencode(myConfig.zone_6)+"|0" ; 
+  else if(formno==3){
+    msg = "FORM:" + String(formno) +"$DONE$Zone Settings|"+"|0";
+    for(int j=1;j < myConfig.Total_zone + 1; j++){
+     msg+=  "|0$T|Zone" + String(j)+"||" + urlencode(myConfig.ranges[j-1])+"|0";     
+    }
+    
   }
   else if (formno==6)
   {
@@ -843,30 +737,15 @@ void getFormData(const char *formdata1,int socketnumber)
           } else
           if (formid==3)//4
           {
-            if(argk == 0){
-              copyString(myConfig.zone_1,argv, sizeof(myConfig.zone_1));             
-              //no_room_zone1 = parseRangeToArray(argv,myConfig.zone1,1);
+            for(int k=0; k < myConfig.Total_zone;k++){
+              if(argk == k){
+                  myConfig.ranges[k] = argv; 
+                  Ser_println("myConfig.ranges[k] : "+myConfig.ranges[k]);             
+                //copyString(myConfig.ranges[k],argv, sizeof(myConfig.ranges[k]));           
+              }
             }
-            if(argk == 1){
-             copyString(myConfig.zone_2,argv, sizeof(myConfig.zone_2)); 
-              // no_room_zone2 = parseRangeToArray(argv,myConfig.zone2);
-            }
-            if(argk == 2){
-             copyString(myConfig.zone_3,argv, sizeof(myConfig.zone_3)); 
-               //no_room_zone3 = parseRangeToArray(argv,myConfig.zone3);
-            }
-            if(argk == 3){
-              copyString(myConfig.zone_4,argv, sizeof(myConfig.zone_4)); 
-             //  no_room_zone4 = parseRangeToArray(argv,myConfig.zone4);
-            }
-            if(argk == 4){
-             copyString(myConfig.zone_5,argv, sizeof(myConfig.zone_5)); 
-           //    no_room_zone5 = parseRangeToArray(argv,myConfig.zone5);
-            }
-            if(argk == 5){
-              copyString(myConfig.zone_6,argv, sizeof(myConfig.zone_6)); 
-//               no_room_zone6 = parseRangeToArray(argv,myConfig.zone6);
-            }
+            
+           
           } else 
           if (formid==2)
           {
@@ -900,16 +779,16 @@ void getFormData(const char *formdata1,int socketnumber)
             else if (argk==6){  
               myConfig.doorIndicatorId=atoi(argv.c_str());
             }          
-//            else if (argk==7){  
-//              myConfig.color_row_frnt=atoi(argv.c_str());
-//            } 
+            else if (argk==7){  
+              myConfig.Total_zone=atoi(argv.c_str());
+            } 
 //            else if (argk==8){  
 //              myConfig.color_row_toi=atoi(argv.c_str());
 //            } 
 //            else if (argk==9){  
 //              myConfig.color_row_indi=atoi(argv.c_str());
 //            }
-            else if (argk==10){ 
+            else if (argk==8){ 
               myConfig.direct_code_blue=(argv=="1")?true:false; 
               //myConfig.color_row_toi=atoi(argv.c_str());
             } 
