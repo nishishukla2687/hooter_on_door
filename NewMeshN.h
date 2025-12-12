@@ -2139,7 +2139,7 @@ server.on("/debug", []()
             {
                String s ="";
                s+= "code blue alert on rooms: ";
-               for(int i=0; i<MAX_VALUES; i++){
+               for(int i=0; i<Total_rooms; i++){
                 if(door_state[i]>0){
                   s += String(door_state[i])+"\n";
                 }

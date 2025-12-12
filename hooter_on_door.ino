@@ -23,14 +23,15 @@
 #include <WebSocketsClient.h>
 #include <SocketIOclient.h>
 #include "ArduinoJson.h"
-
+#include <Ticker.h>
+Ticker flipper;
 SocketIOclient webSocketIo;
 //#endif
 String path;
 //#ifdef WEBSOCKETIO
 void socketIOEvent(socketIOmessageType_t type, uint8_t * payload, size_t length);
 //#endif
-#define ether86
+//#define ether86
 #define debugmode
 #define NURSECALLNEW 
 
@@ -39,17 +40,25 @@ void socketIOEvent(socketIOmessageType_t type, uint8_t * payload, size_t length)
 #include <Wire.h> 
 #include "PCF8574.h"
 
+
+
 byte detect_i2c_add(byte add1,byte add2){
   byte error;
   Wire.begin();
   delay(1);
   Wire.beginTransmission(add1);
     error = Wire.endTransmission();
-    if(error==0)return add1;
-    else return add2;
+    if(error==0){
+    //  Ser_println("i2c add: "+String(add1));
+      return add1;
+    }
+    else{
+    //  Ser_println("i2c add: "+String(add2));
+      return add2;
+    }
 }
 
-PCF8574 pcf8574(detect_i2c_add(0x38,0x27));
+PCF8574 pcf8574(detect_i2c_add(0x38,0x26));
 
 #define Total_rooms 50 
 
@@ -61,8 +70,8 @@ int room_status[100]={0};//50
 int room_num[100]={0};//50
 int door_state[Total_rooms]={0};
 bool hooter_on=0;
-unsigned long hooter_start=0;
-
+unsigned long hooter_start=0,interval1;
+byte last_pcf_state = 0;
 
 
 #define Sdebug
@@ -99,6 +108,8 @@ struct myconfig
   char myDeviceName[20];
 
   int Fix; 
+  int Total_zone;
+  String ranges[10];
   mySchedule schedule[10];
   byte type[8]; 
   int timer[8];
@@ -110,16 +121,17 @@ struct myconfig
   int asccode;
   int machineid;
   int toiletid;
-   boolean socketio;
-    int Indicator_timer;
+  boolean socketio;
+  int Indicator_timer;
   boolean default_led ;
   boolean direct_code_blue ;
   bool allowReboot;
-  int Total_zone;
-  String ranges[10];
+  
+  
 } myConfig;
 
 
+ 
 #define debugmode
 #include "NewMeshN.h"
 
@@ -130,6 +142,16 @@ byte soc_connected=0;
 int binupdate=0;
 
 
+
+void flip(){
+  
+  for (int pin = 0; pin < 8; pin++) {
+      int state = (last_pcf_state >> pin) & 1;
+      Ser_println("pcf pin state :"+String(state));
+      pcf8574.digitalWrite(pin, state);
+  }
+
+}
 int getZoneIndex(int num) {
   int a = -1;
   for(int l=0;l< myConfig.Total_zone ;l++){
@@ -182,8 +204,7 @@ void pcf_out(bool on,int room){
   }
   else{
     Ser_println("----------------hooter off--------------------");
-     pcf8574.digitalWrite(room,LOW);
-     hooter_start = millis();
+     pcf8574.digitalWrite(room,LOW);     
   }
 }
 
@@ -411,14 +432,21 @@ void processdata(String temp_s)
         pcf_out(1,d);
        }
        else if(state!=4){
-        hooter_on =0; 
+      
         if(door_state[room]==room){
           door_state[room] = 0;
           int d = getZoneIndex(room);
           pcf_out(0,d);
         }
-        
+        for(int n=0;n<Total_rooms;n++){
+          if(door_state[n]==1)return;
+          else{
+            flipper.detach();
+            hooter_on=0;      
+          }
+        }
        }
+       
         //led_logic(room,state,0);
       //}
    }  
@@ -642,11 +670,11 @@ void getFormData(const char *formdata1,int socketnumber)
               
               //writeEpromS(argv,0,16);            
             }
-//            if(argk==8){
-//              myConfig.Indicator_timer = atoi(argv.c_str());
-//              interval1 = myConfig.Indicator_timer*10000 ;            
-//            }   
             if(argk==8){
+              myConfig.Indicator_timer = atoi(argv.c_str());
+              interval1 = myConfig.Indicator_timer*10000 ;            
+            }   
+            if(argk==9){
               myConfig.allowReboot=(argv=="1")?true:false;          
             }               
           } else
@@ -734,18 +762,6 @@ void getFormData(const char *formdata1,int socketnumber)
               }
               
             }
-          } else
-          if (formid==3)//4
-          {
-            for(int k=0; k < myConfig.Total_zone;k++){
-              if(argk == k){
-                  myConfig.ranges[k] = argv; 
-                  Ser_println("myConfig.ranges[k] : "+myConfig.ranges[k]);             
-                //copyString(myConfig.ranges[k],argv, sizeof(myConfig.ranges[k]));           
-              }
-            }
-            
-           
           } else 
           if (formid==2)
           {
@@ -780,7 +796,7 @@ void getFormData(const char *formdata1,int socketnumber)
               myConfig.doorIndicatorId=atoi(argv.c_str());
             }          
             else if (argk==7){  
-              myConfig.Total_zone=atoi(argv.c_str());
+              myConfig.Total_zone = atoi(argv.c_str());
             } 
 //            else if (argk==8){  
 //              myConfig.color_row_toi=atoi(argv.c_str());
@@ -806,6 +822,20 @@ void getFormData(const char *formdata1,int socketnumber)
 //         
 //        }     
             
+          } else
+          if (formid==3)
+          {
+            Ser_println("myConfig.ranges[k] : ");   
+            for(int k=0; k < myConfig.Total_zone;k++){
+              if(argk == k){
+                  myConfig.ranges[k] = argv; 
+                  Ser_println("myConfig.ranges[k] : "+ myConfig.ranges[k]);      
+              }
+              delay(1);
+              yield();
+            }
+            
+           
           }
           else if (formid == -1)
           {
@@ -930,6 +960,10 @@ void handleBinUpdate(int local){
 }
 
 void setup() {
+  for (int i = 0; i < 8; i++) {
+      pcf8574.pinMode(i, OUTPUT,LOW);  // preload output latch  
+  }
+  pcf8574.begin();
   Serial.begin(1000000);
   Serial.println("----------setup___");
  
@@ -937,12 +971,12 @@ void setup() {
  
  
   
-  if(myConfig.Fix != 23){
+  if(myConfig.Fix != 22){
 //     copyString(myConfig.mySSID, "emb_10", sizeof(myConfig.mySSID)); //test_ms10//NeTe
 //    copyString(myConfig.myPass, "NETSOL@123ms", sizeof(myConfig.myPass));  //nEtE@123MS
-    copyString(myConfig.mySSID, "NETE_5G", sizeof(myConfig.mySSID)); //test_ms10//NeTe
-    copyString(myConfig.myPass, "Nete@123#", sizeof(myConfig.myPass));  //nEtE@123MS
-    copyString(myConfig.myIP, "192.168.10.148", sizeof(myConfig.myIP));
+    copyString(myConfig.mySSID, "EMB_10", sizeof(myConfig.mySSID)); //test_ms10//NeTe
+    copyString(myConfig.myPass, "netsol@123MS", sizeof(myConfig.myPass));  //nEtE@123MS
+    copyString(myConfig.myIP, "192.168.10.143", sizeof(myConfig.myIP));
     copyString(myConfig.myNetmask, "255.255.248.0", sizeof(myConfig.myNetmask));
     copyString(myConfig.myGateway, "192.168.11.244", sizeof(myConfig.myGateway));
     copyString(myConfig.myLocalServer, "", sizeof(myConfig.myLocalServer));
@@ -953,6 +987,15 @@ void setup() {
      myConfig.asccode=1;  //<----------------123456
     myConfig.machineid=2;
     myConfig.Fix = 22 ;
+    myConfig.Total_zone = 8;
+    myConfig.ranges[0]="";
+    myConfig.ranges[1]="";
+    myConfig.ranges[2]="";
+    myConfig.ranges[3]="";
+    myConfig.ranges[4]="";
+    myConfig.ranges[5]="";
+    myConfig.ranges[6]="";
+    myConfig.ranges[7]="";
     myConfig.Indicator_timer = 5;
       Serial.println("my config");
      EEPROM.put(1000, myConfig);
@@ -960,10 +1003,8 @@ void setup() {
   }
  startconnection(); 
 
-  for(int i=0;i<8;i++) {
-    pcf8574.pinMode(i, OUTPUT,LOW);
-  }
-  pcf8574.begin();
+  
+  interval1 = myConfig.Indicator_timer;
 }
 
 
@@ -981,9 +1022,15 @@ void loop() {
     socket_payload = "";
   }
 
-  //if(hooter_on && millis()-hooter_start >=2000){
-   // pcf_out(0,room);
-  //}
+//  if(hooter_on==1 && (millis() - hooter_start) >= interval1 ){
+//    hooter_start = millis();
+//      last_pcf_state = pcf8574.digitalReadAll();
+//      Ser_println("last_pcf_state: "+String(last_pcf_state,BIN));
+//    for(int m=0;m<8;m++){
+//      pcf8574.digitalWrite(m,0);  
+//    }    
+//     flipper.attach(3, flip);
+//  }
   
   delay(1);
   yield();
