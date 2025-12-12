@@ -42,6 +42,7 @@ void socketIOEvent(socketIOmessageType_t type, uint8_t * payload, size_t length)
 
 
 
+
 byte detect_i2c_add(byte add1,byte add2){
   byte error;
   Wire.begin();
@@ -49,19 +50,20 @@ byte detect_i2c_add(byte add1,byte add2){
   Wire.beginTransmission(add1);
     error = Wire.endTransmission();
     if(error==0){
-    //  Ser_println("i2c add: "+String(add1));
+   
       return add1;
     }
     else{
-    //  Ser_println("i2c add: "+String(add2));
+   
       return add2;
     }
 }
 
-PCF8574 pcf8574(detect_i2c_add(0x38,0x26));
+PCF8574 pcf8574(detect_i2c_add(0x38,0x27));
 
 #define Total_rooms 50 
-
+#define ZONE_COUNT 6
+int zoneMaxStatus[ZONE_COUNT];   // always holds latest MAX for each zone
 
 String socket_payload="";
 bool sock_event = 0;
@@ -106,10 +108,8 @@ struct myconfig
   char myGateway[16];
   char myLocalServer[16];
   char myDeviceName[20];
-
   int Fix; 
   int Total_zone;
-  String ranges[10];
   mySchedule schedule[10];
   byte type[8]; 
   int timer[8];
@@ -126,7 +126,12 @@ struct myconfig
   boolean default_led ;
   boolean direct_code_blue ;
   bool allowReboot;
-  
+  char zone_1[50];
+  char zone_2[50];
+  char zone_3[50];
+  char zone_4[50];
+  char zone_5[50];
+  char zone_6[50];
   
 } myConfig;
 
@@ -141,7 +146,15 @@ byte soc_connected=0;
 #include <ESP8266httpUpdate.h>
 int binupdate=0;
 
+int getZoneMax(int zone) {
+  return zoneMaxStatus[zone];
+}
 
+void updateZoneStatus(int zone, int status) {
+  if (status > zoneMaxStatus[zone]) {
+    zoneMaxStatus[zone] = status;   // update max
+  }
+}
 
 void flip(){
   
@@ -154,14 +167,22 @@ void flip(){
 }
 int getZoneIndex(int num) {
   int a = -1;
-  for(int l=0;l< myConfig.Total_zone ;l++){
-    if (isNumInRangeChar(num, myConfig.ranges[l])) a = l; 
-  }
+   if (isNumInRangeChar(num, myConfig.zone_1)) a = 1;
+  if (isNumInRangeChar(num, myConfig.zone_2)) a =  2;
+  if (isNumInRangeChar(num, myConfig.zone_3)) a =  3;
+  if (isNumInRangeChar(num, myConfig.zone_4)) a =  4;
+  if (isNumInRangeChar(num, myConfig.zone_5)) a =  5;
+  if (isNumInRangeChar(num, myConfig.zone_6)) a =  6;
+
+//  for(int l=0;l< myConfig.Total_zone ;l++){
+//    if (isNumInRangeChar(num, myConfig.ranges[l])) a = l; 
+//  }
+ Ser_println("get zone: "+String(a));
   return a;
 }
 
 
-bool isNumInRangeChar(int num, String rangeStr) {
+bool isNumInRangeChar(int num, const char *rangeStr) {
   String s = String(rangeStr);  // convert to String for easy parsing
   s.trim();
 Ser_println(s);
@@ -199,12 +220,12 @@ Ser_println(s);
 void pcf_out(bool on,int room){
   if(on){
      Ser_println("----------------hooter on--------------------");
-     pcf8574.digitalWrite(room,HIGH);
+     pcf8574.digitalWrite(room,LOW);
      hooter_start = millis();
   }
   else{
     Ser_println("----------------hooter off--------------------");
-     pcf8574.digitalWrite(room,LOW);     
+     pcf8574.digitalWrite(room,HIGH);     
   }
 }
 
@@ -424,27 +445,27 @@ void processdata(String temp_s)
         
 //        if(state == 2) state = 1;
 //        else if(state == 1) state = 2;
-       if(state==4){
+      if(state==4){
         hooter_on =1; 
         int d = getZoneIndex(room);
         debugdata(String("code blue alert on zone: "+String(d)).c_str());
-        door_state[room]=room;        
+        door_state[room]=room; // updateZoneStatus(d, state);      
         pcf_out(1,d);
        }
        else if(state!=4){
-      
+          bool a = 0;
         if(door_state[room]==room){
-          door_state[room] = 0;
-          int d = getZoneIndex(room);
-          pcf_out(0,d);
-        }
-        for(int n=0;n<Total_rooms;n++){
-          if(door_state[n]==1)return;
-          else{
-            flipper.detach();
-            hooter_on=0;      
+          door_state[room] = 0;          
+          int s = getZoneIndex(room);         
+          for(int n=1;n<Total_rooms;n++){
+            if(s == getZoneIndex(door_state[n])){
+              Ser_println("room in zone with 4: "+String(door_state[n])+" zone: "+String(s));
+                a=1;       
+            }            
           }
+          if(a==0)pcf_out(0,s);
         }
+        
        }
        
         //led_logic(room,state,0);
@@ -565,10 +586,11 @@ void sendFormData(int formno)
     #endif
   }
   else if(formno==3){
-    msg = "FORM:" + String(formno) +"$DONE$Zone Settings|"+"|0";
-    for(int j=1;j < myConfig.Total_zone + 1; j++){
-     msg+=  "|0$T|Zone" + String(j)+"||" + urlencode(myConfig.ranges[j-1])+"|0";     
-    }
+    msg = "FORM:" + String(formno) +"$DONE$Zone Settings$T|Zone 1||" + urlencode(myConfig.zone_1) + "|0$T|Zone 2||"+ urlencode(myConfig.zone_2)+ "|0$T|Zone 3||"+ urlencode(myConfig.zone_3)+ "|0$T|Zone 4||"+ urlencode(myConfig.zone_4)+ "|0$T|Zone 5||"+ urlencode(myConfig.zone_5)+ "|0$T|Zone 6||"+ urlencode(myConfig.zone_6)+"|0" ; 
+//    msg = "FORM:" + String(formno) +"$DONE$Zone Settings|"+"|0";
+//    for(int j=1;j < 9; j++){
+//     msg+=  "|0$T|Zone" + String(j)+"||" + urlencode(myConfig.ranges[j-1])+"|0";     
+//    }
     
   }
   else if (formno==6)
@@ -762,7 +784,45 @@ void getFormData(const char *formdata1,int socketnumber)
               }
               
             }
-          } else 
+          } else
+          if (formid==3)
+          {
+            if(argk == 0){
+              copyString(myConfig.zone_1,argv, sizeof(myConfig.zone_1));             
+              //no_room_zone1 = parseRangeToArray(argv,myConfig.zone1,1);
+            }
+            if(argk == 1){
+             copyString(myConfig.zone_2,argv, sizeof(myConfig.zone_2)); 
+              // no_room_zone2 = parseRangeToArray(argv,myConfig.zone2);
+            }
+            if(argk == 2){
+             copyString(myConfig.zone_3,argv, sizeof(myConfig.zone_3)); 
+               //no_room_zone3 = parseRangeToArray(argv,myConfig.zone3);
+            }
+            if(argk == 3){
+              copyString(myConfig.zone_4,argv, sizeof(myConfig.zone_4)); 
+             //  no_room_zone4 = parseRangeToArray(argv,myConfig.zone4);
+            }
+            if(argk == 4){
+             copyString(myConfig.zone_5,argv, sizeof(myConfig.zone_5)); 
+           //    no_room_zone5 = parseRangeToArray(argv,myConfig.zone5);
+            }
+            if(argk == 5){
+              copyString(myConfig.zone_6,argv, sizeof(myConfig.zone_6)); 
+//               no_room_zone6 = parseRangeToArray(argv,myConfig.zone6);
+            }
+//            for(int k = 0; k < myConfig.Total_zone ;k++ ){
+//              if(argk == k){
+//                  myConfig.ranges[k] = argv; 
+//                  Ser_println("myConfig.ranges[k] : "+ myConfig.ranges[k]);      
+//              }
+//              delay(1);
+//              yield();
+//            }
+            
+           
+          }
+           else 
           if (formid==2)
           {
             if (argk==0) {  
@@ -822,20 +882,6 @@ void getFormData(const char *formdata1,int socketnumber)
 //         
 //        }     
             
-          } else
-          if (formid==3)
-          {
-            Ser_println("myConfig.ranges[k] : ");   
-            for(int k=0; k < myConfig.Total_zone;k++){
-              if(argk == k){
-                  myConfig.ranges[k] = argv; 
-                  Ser_println("myConfig.ranges[k] : "+ myConfig.ranges[k]);      
-              }
-              delay(1);
-              yield();
-            }
-            
-           
           }
           else if (formid == -1)
           {
@@ -876,9 +922,9 @@ char *getCurrentStatus()
   a="S1-9999:0:"+String(myConfig.myDeviceName)+" C"+String(WiFi.softAPgetStationNum()) ;  
   a = a + ",S2-0:0:Mem "+String(ESP.getFreeHeap()/1000) ;
 #ifdef ether86
-  a = a + ",S3-0:0:IP " + ((ethercon==1)?eth.localIP().toString():WiFi.localIP().toString())+" T" +String((int)(nowmillis/1000))+" v6.3";  
+  a = a + ",S3-0:0:IP " + ((ethercon==1)?eth.localIP().toString():WiFi.localIP().toString())+" T" +String((int)(nowmillis/1000))+" v7.0";  
 #else
-  a = a + ",S3-0:0:IP " + WiFi.localIP().toString()+" T" +String((int)(nowmillis/1000))+" v6.3";  
+  a = a + ",S3-0:0:IP " + WiFi.localIP().toString()+" T" +String((int)(nowmillis/1000))+" v7.0";  
 #endif  
 //  a = a + ",S4-0:0:MQTT "+String(client.connected());
   a = a + ",S4-0:0:MQTT "+String(client.connected())+" Web"+(myConfig.socketio?"IO ":"Soc ")+String(myConfig.myServer)+" "+String(webSocketClient.isConnected())+" "+String(webSocketIo.isConnected());
@@ -960,8 +1006,9 @@ void handleBinUpdate(int local){
 }
 
 void setup() {
+  
   for (int i = 0; i < 8; i++) {
-      pcf8574.pinMode(i, OUTPUT,LOW);  // preload output latch  
+      pcf8574.pinMode(i, OUTPUT,HIGH);  // preload output latch  
   }
   pcf8574.begin();
   Serial.begin(1000000);
@@ -971,7 +1018,7 @@ void setup() {
  
  
   
-  if(myConfig.Fix != 22){
+  if(myConfig.Fix != 26){
 //     copyString(myConfig.mySSID, "emb_10", sizeof(myConfig.mySSID)); //test_ms10//NeTe
 //    copyString(myConfig.myPass, "NETSOL@123ms", sizeof(myConfig.myPass));  //nEtE@123MS
     copyString(myConfig.mySSID, "EMB_10", sizeof(myConfig.mySSID)); //test_ms10//NeTe
@@ -986,16 +1033,16 @@ void setup() {
      myConfig.myDeviceIdentification='C';
      myConfig.asccode=1;  //<----------------123456
     myConfig.machineid=2;
-    myConfig.Fix = 22 ;
+    myConfig.Fix = 26 ;
     myConfig.Total_zone = 8;
-    myConfig.ranges[0]="";
-    myConfig.ranges[1]="";
-    myConfig.ranges[2]="";
-    myConfig.ranges[3]="";
-    myConfig.ranges[4]="";
-    myConfig.ranges[5]="";
-    myConfig.ranges[6]="";
-    myConfig.ranges[7]="";
+//    myConfig.ranges[0]="1-3";
+//    myConfig.ranges[1]="4-6";
+//    myConfig.ranges[2]="7-9";
+//    myConfig.ranges[3]="10-12";
+//    myConfig.ranges[4]="13-15";
+//    myConfig.ranges[5]="16-18";
+//    myConfig.ranges[6]="19-21";
+//    myConfig.ranges[7]="22-24";
     myConfig.Indicator_timer = 5;
       Serial.println("my config");
      EEPROM.put(1000, myConfig);
